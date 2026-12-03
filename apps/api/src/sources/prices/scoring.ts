@@ -36,6 +36,7 @@ const SINONIMOS: Record<string, string> = {
   "luz azul": "blue", "filtro azul": "blue", bluecut: "blue", "blue cut": "blue",
   oficina: "ocupacional", computadora: "ocupacional", lectura: "ocupacional",
   miopia: "myo", polarizados: "polarizado", "de sol": "polarizado", manejar: "drivewear", conducir: "drivewear",
+  blanco: "claro", blancos: "claro", transparente: "claro", incoloro: "claro",
 };
 
 const STOPWORDS = new Set([
@@ -77,8 +78,27 @@ function texto(p: ProductoRow) {
 }
 
 /** Puntúa qué tan bien un producto calza con la búsqueda. -Infinity = descartado. */
-export function puntuar(p: ProductoRow, q: BusquedaPrecio): number {
-  if (q.tipo && normalizar(p.tipo) !== normalizar(q.tipo)) return -Infinity;
+/** Penalización (no descarte) cuando el tipo no calza: el modelo a veces elige mal el tipo
+ *  (p. ej. "bifocal invisible" → progresivo) y un filtro estricto escondía el producto pedido por nombre. */
+const PENALIZACION_TIPO = 3;
+
+/** Peso de cada palabra de la consulta según qué tan rara es en la lista (IDF): "invisible" identifica
+ *  un producto mucho mejor que "image" o "cr39", que aparecen en cientos. */
+export type Pesos = Map<string, number>;
+
+export function pesosConsulta(rows: ProductoRow[], q: BusquedaPrecio): Pesos {
+  const pesos: Pesos = new Map();
+  const conjuntos = rows.map((r) => new Set(texto(r).split(/\s+/).filter(Boolean)));
+  for (const tk of tokens(q.consulta)) {
+    if (pesos.has(tk)) continue;
+    const df = conjuntos.filter((c) => coincide(tk, c)).length;
+    pesos.set(tk, 1 + Math.log((rows.length + 1) / (df + 1)));
+  }
+  return pesos;
+}
+
+export function puntuar(p: ProductoRow, q: BusquedaPrecio, pesos?: Pesos): number {
+  const otroTipo = !!q.tipo && normalizar(p.tipo) !== normalizar(q.tipo);
   if (q.indice && p.indice && Math.abs(p.indice - q.indice) > 0.015) return -Infinity;
   if (q.esfera !== undefined && p.esferaMin !== null && p.esferaMax !== null &&
       (q.esfera < p.esferaMin || q.esfera > p.esferaMax)) return -Infinity;
@@ -90,8 +110,14 @@ export function puntuar(p: ProductoRow, q: BusquedaPrecio): number {
 
   const palabras = new Set(haystack.split(/\s+/).filter(Boolean));
   // Filtros explícitos que calzaron ya cuentan, para que "progresivo índice 1.67" devuelva algo sin texto libre
-  let score = (q.tipo ? 0.5 : 0) + (q.indice && p.indice ? 0.5 : 0) + (q.marca ? 1 : 0);
-  for (const tk of tokens(q.consulta)) if (coincide(tk, palabras)) score += 1;
+  let score = (q.tipo && !otroTipo ? 0.5 : 0) + (q.indice && p.indice ? 0.5 : 0) + (q.marca ? 1 : 0) - (otroTipo ? PENALIZACION_TIPO : 0);
+  const tks = tokens(q.consulta);
+  for (const tk of tks) if (coincide(tk, palabras)) score += pesos?.get(tk) ?? 1;
+  // Frases del nombre del producto dichas tal cual ("bifocal invisible", "autograph iii", "flat top 28") pesan más
+  const nombre = ` ${normalizar(`${p.nombre} ${p.diseno ?? ""}`).replace(/\s+/g, " ")} `;
+  let frases = 0;
+  for (let i = 0; i + 1 < tks.length; i++) if (nombre.includes(` ${tks[i]} ${tks[i + 1]} `)) frases++;
+  score += Math.min(frases, 3);
   if (q.material && tokens(q.material).every((t) => coincide(t, palabras))) score += 2;
   if (q.tratamiento && tokens(q.tratamiento).every((t) => coincide(t, palabras))) score += 2;
   if (q.color && tokens(q.color).some((t) => coincide(t, palabras))) score += 1;
@@ -102,7 +128,8 @@ export function puntuar(p: ProductoRow, q: BusquedaPrecio): number {
 const RELEVANCIA_MINIMA = 0.6;
 
 export function ranking(rows: ProductoRow[], q: BusquedaPrecio, limite = 8): ProductoCotizado[] {
-  const puntuados = rows.map((p) => ({ p, s: puntuar(p, q) })).filter((x) => x.s > 0);
+  const pesos = pesosConsulta(rows, q);
+  const puntuados = rows.map((p) => ({ p, s: puntuar(p, q, pesos) })).filter((x) => x.s > 0);
   const mejor = Math.max(0, ...puntuados.map((x) => x.s));
   return puntuados
     .filter((x) => x.s >= mejor * RELEVANCIA_MINIMA)

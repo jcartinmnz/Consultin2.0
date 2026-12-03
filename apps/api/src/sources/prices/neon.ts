@@ -1,4 +1,4 @@
-import { and, eq } from "drizzle-orm";
+import { eq } from "drizzle-orm";
 import type { Db } from "../../db/client";
 import { productos } from "../../db/schema";
 import type { BusquedaPrecio, PriceSource } from "../types";
@@ -15,10 +15,8 @@ export class NeonPriceSource implements PriceSource {
   constructor(private db: Db) {}
 
   async buscar(q: BusquedaPrecio, limite = 8) {
-    const filtros = [eq(productos.activo, true)];
-    if (q.tipo) filtros.push(eq(productos.tipo, q.tipo.toLowerCase()));
-
-    const rows = await this.db.select().from(productos).where(and(...filtros));
+    // Sin filtrar por tipo en SQL: el tipo pesa en la puntuación (ver scoring.ts), porque el modelo a veces lo elige mal
+    const rows = await this.db.select().from(productos).where(eq(productos.activo, true));
     const num = (v: string | null) => (v === null ? null : Number(v));
     const candidatos: ProductoRow[] = rows.map((r) => ({
       sku: r.sku, nombre: r.nombre, tipo: r.tipo, material: r.material,

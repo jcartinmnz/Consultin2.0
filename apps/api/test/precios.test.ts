@@ -14,6 +14,9 @@ const LISTA: ProductoRow[] = [
   p({ sku: "A4", nombre: "Shamir Intelligence CR39 Photo", familia: "Shamir", tipo: "progresivo", material: "CR39", indice: 1.5, tratamiento: "Photo", precio: 150, consultar: true, alias: "shamir cr39 photo fotocromatico" }),
   p({ sku: "B1", nombre: "Monofocal CR39 Younger Optics Nupolar Polarizado", familia: "Convencional", tipo: "monofocal", material: "CR39", indice: 1.5, tratamiento: "Nupolar Polarizado", precio: 50, alias: "talla convencional younger cr39 nupolar polarizado sol vision sencilla" }),
   p({ sku: "T1", nombre: "Monofocal terminado Policarbonato Nexus-ILT antireflejo verde", familia: "Terminado", tipo: "monofocal", material: "Policarbonato", indice: 1.59, tratamiento: "Antireflejo verde", esferaMin: -4, esferaMax: 4, cilindroMax: -2, precio: 40, alias: "terminado poly policarbonato antireflejo antirreflejo ar vision sencilla" }),
+  p({ sku: "BI", nombre: "Image Bifocal Invisible CR39", familia: "Image", diseno: "Image Bifocal Invisible", tipo: "bifocal", material: "CR39", indice: 1.5, tratamiento: "Claro", color: "Claro", precio: 90, alias: "image cr39 1.50 claro blanco" }),
+  p({ sku: "P1", nombre: "Progresivo Image Basic HD CR39", familia: "Image", diseno: "Progresivo Image Basic HD", tipo: "progresivo", material: "CR39", indice: 1.5, tratamiento: "Claro", precio: 90, alias: "image cr39 1.50 claro blanco multifocal" }),
+  p({ sku: "P2", nombre: "Progresivo Image Extreme CR39", familia: "Image", diseno: "Progresivo Image Extreme", tipo: "progresivo", material: "CR39", indice: 1.5, tratamiento: "Claro", precio: 95, alias: "image cr39 1.50 claro blanco multifocal" }),
   p({ sku: "S1", nombre: "Montaje al aire", familia: "Servicios", tipo: "servicio", precio: 10, alias: "servicio laboratorio montaje perforado al aire" }),
 ];
 
@@ -50,6 +53,16 @@ describe("buscar en la lista de precios", () => {
 
   it("devuelve notas (p. ej. altura de pupila mínima)", () => {
     expect(ranking(LISTA, { consulta: "image mobile" })[0]!.notas).toContain("17 mm");
+  });
+
+  it("un producto pedido por su nombre aparece aunque el tipo venga mal (prueba de 60 preguntas, #14)", () => {
+    // El modelo interpretó "bifocal invisible" como progresivo: antes el filtro estricto de tipo lo escondía
+    const r = ranking(LISTA, { consulta: "progresivo (bifocal invisible) Image CR39", tipo: "progresivo", marca: "Image", material: "CR39" });
+    expect(r[0]!.sku).toBe("BI");
+  });
+
+  it("'blanco' es 'claro'", () => {
+    expect(ranking(LISTA, { consulta: "progresivo image extreme blanco" })[0]!.sku).toBe("P2");
   });
 
   it("sin coincidencias devuelve vacío", () => {

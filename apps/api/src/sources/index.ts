@@ -12,8 +12,10 @@ export function getSources(env: Env, db: Db): { prices: PriceSource; orders: Ord
 
   let orders: OrderSource;
   if (env.ORDERS_SOURCE === "lensware") {
-    if (!env.LENSWARE_DB) throw new Error("ORDERS_SOURCE=lensware pero falta el binding LENSWARE_DB (Hyperdrive)");
-    orders = new LensWareOrderSource(env.LENSWARE_DB);
+    if (!env.LENSWARE_API_URL || !env.LENSWARE_API_KEY) {
+      throw new Error("ORDERS_SOURCE=lensware pero falta LENSWARE_API_URL o el secret LENSWARE_API_KEY");
+    }
+    orders = new LensWareOrderSource(env.LENSWARE_API_URL, env.LENSWARE_API_KEY);
   } else {
     orders = new MockOrderSource(new Date()); // fechas demo relativas a hoy
   }

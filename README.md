@@ -37,15 +37,19 @@ DATABASE_URL=... pnpm --filter api exec tsx scripts/import-precios.ts ./lista-pr
 Columnas y reglas en `scripts/import-precios.ts`. `--reemplazar` desactiva lo que ya no viene en el archivo.
 El agente la consulta con `buscar_precio` (no va en el prompt). **El repo es público: el CSV no se sube a git.**
 
-### 2. LensWare → Hyperdrive
-1. Topex crea el usuario de solo lectura y la vista `v_consultin_ordenes` (SQL en `src/sources/orders/lensware.ts`).
-2. Instalar `cloudflared` en un equipo de la red de Topex y crear un túnel hacia el MySQL (puerto 3306). Nunca abrir el puerto a internet.
-3. Crear el Hyperdrive apuntando al túnel:
+### 2. LensWare → API Bridge de Topex (hecho)
+Las órdenes se leen del API Bridge de LensWare (`https://api-cr.topex-labs.net`, `GET /api/v1/orders`) con una
+API key de solo lectura (`X-API-Key`). Adaptador: `src/sources/orders/lensware.ts`.
+1. `wrangler secret put LENSWARE_API_KEY`. En `wrangler.toml`: `ORDERS_SOURCE = "lensware"` y `LENSWARE_API_URL`.
+2. Topex solo acepta conexiones desde EE. UU., Canadá, México o Costa Rica: `[placement] hostname` hace que el
+   Worker corra junto al API y no en el data center más cercano a Zernio. La llave nunca va al navegador.
+3. Vincular ópticas (código de LensWare = código SAP):
    ```bash
-   npx wrangler hyperdrive create lensware --connection-string="mysql://consultin_ro:CLAVE@<host-del-tunel>:3306/lensware"
+   DATABASE_URL=... LENSWARE_API_URL=https://api-cr.topex-labs.net LENSWARE_API_KEY=... \
+     pnpm --filter api exec tsx scripts/vincular-lensware.ts [--incluir 528,584] [--aplicar]
    ```
-4. Descomentar el bloque `[[hyperdrive]]` en `wrangler.toml` con el id, y poner `ORDERS_SOURCE = "lensware"`.
-5. Llenar `src/sources/orders/estados.ts` con los códigos reales.
+   Sin `--aplicar` solo muestra qué haría y lista las ópticas a revisar con Topex.
+4. El API devuelve receta y datos del paciente: el adaptador los descarta (Ley 8968).
 
 ### 3. WhatsApp → Zernio
 El adaptador (`src/channels/zernio.ts`) ya sigue el formato real de Zernio: evento `message.received`

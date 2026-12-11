@@ -115,16 +115,16 @@ export async function ejecutarTool(name: string, input: unknown, ctx: ToolContex
       if (!codigo) return { ok: true, data: { encontrada: false, nota: "Esta óptica todavía no está vinculada con el sistema de órdenes. No inventes estados: ofrecé pasar la consulta a una persona del equipo (escalar_a_humano, N2, motivo otro)." } };
       const { numero_orden } = ordenInput.parse(input);
       const vista = (o: EstadoOrden) => {
-        const def = traducirEstado(o.estadoCodigo);
-        const atrasada = estaAtrasada(o.fechaEstimada, o.estadoCodigo, ctx.ahora);
+        const alerta = o.alerta ?? !!traducirEstado(o.estadoCodigo).alerta;
+        const atrasada = estaAtrasada(o.fechaEstimada, o.estadoCodigo, ctx.ahora, o.final);
         return {
           numero_orden: o.numeroOrden, estado: o.estado, estacion: o.estacion,
           fecha_ingreso: o.fechaIngreso, fecha_estimada: o.fechaEstimada, referencia: o.referencia,
-          atrasada, requiere_escalamiento: atrasada || !!def.alerta,
+          atrasada, requiere_escalamiento: atrasada || alerta,
         };
       };
       if (numero_orden) {
-        const o = await ctx.orders.obtener(numero_orden);
+        const o = await ctx.orders.obtener(numero_orden, codigo);
         // Seguridad: una óptica solo ve sus órdenes. Mismo mensaje si no existe o es de otro cliente.
         if (!o || o.codigoCliente !== codigo) {
           return { ok: true, data: { encontrada: false, nota: "No se encontró esa orden para esta óptica." } };

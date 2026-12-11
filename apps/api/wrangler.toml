@@ -6,19 +6,20 @@ compatibility_flags = ["nodejs_compat"]
 [vars]
 # mock = datos de prueba en src/data | live = fuentes reales
 PRICES_SOURCE = "neon"   # mock | neon (lista real cargada con scripts/import-precios.ts)
-ORDERS_SOURCE = "mock"   # mock | lensware
+ORDERS_SOURCE = "lensware"   # mock | lensware (API Bridge de Topex)
 CHANNEL = "zernio"       # dev | zernio
 SIMULADOR = "off"        # /dev/chat para pruebas con curl: on | off
 # Qué cuentas de Zernio atiende el agente se configura en el panel → Configuración → Conexiones.
 PANEL_URL = "https://consultin-web.expertia-cr.workers.dev"   # a donde vuelve el usuario tras conectar una cuenta
 ANTHROPIC_MODEL = "claude-sonnet-5-5"
 LAB_NAME = "Laboratorio Óptico Topex"
+LENSWARE_API_URL = "https://api-cr.topex-labs.net"
 
-# Conexión a LensWare (MySQL on-prem) vía Cloudflare Tunnel + Hyperdrive.
-# Descomentar cuando el lab entregue accesos (ver README → "Conectar LensWare").
-# [[hyperdrive]]
-# binding = "LENSWARE_DB"
-# id = "<hyperdrive-config-id>"
+# Topex solo acepta conexiones a su API desde EE. UU., Canadá, México o Costa Rica.
+# Un Worker corre por defecto en el data center más cercano a quien hace el request (Zernio,
+# el panel…), que puede estar fuera de América. Con placement.hostname corre junto al API de Topex.
+[placement]
+hostname = "api-cr.topex-labs.net"
 
 # Secrets (wrangler secret put <NAME>):
 #   DATABASE_URL        → Neon
@@ -26,3 +27,4 @@ LAB_NAME = "Laboratorio Óptico Topex"
 #   ZERNIO_API_KEY
 #   ZERNIO_WEBHOOK_SECRET → obligatorio con CHANNEL = "zernio"
 #   ADMIN_API_KEY       → protege CRM, dashboard y /dev/chat
+#   LENSWARE_API_KEY    → API Bridge de LensWare (X-API-Key, solo lectura)

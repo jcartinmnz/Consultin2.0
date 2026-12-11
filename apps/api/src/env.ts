@@ -9,6 +9,8 @@ export interface Env {
   PANEL_URL?: string;
   ANTHROPIC_MODEL: string;
   LAB_NAME: string;
+  /** API Bridge de LensWare (Topex). Solo acepta tráfico desde América: ver [placement] en wrangler.toml */
+  LENSWARE_API_URL?: string;
 
   // secrets
   DATABASE_URL: string;
@@ -18,9 +20,8 @@ export interface Env {
   ADMIN_API_KEY: string;
   /** Protege /tools/* si Forja (u otro orquestador) llama las herramientas por HTTP */
   TOOLS_API_KEY?: string;
-
-  // bindings
-  LENSWARE_DB?: Hyperdrive;
+  /** API key de LensWare (X-API-Key). Solo lectura de órdenes. */
+  LENSWARE_API_KEY?: string;
 }
 
 export type AppBindings = { Bindings: Env };

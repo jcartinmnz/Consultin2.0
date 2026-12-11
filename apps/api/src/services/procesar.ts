@@ -133,7 +133,7 @@ export async function procesarMensaje(d: Deps, msg: InboundMessage, conexion: Co
       },
     });
     for (const tc of r.toolCalls) {
-      await repo.registrarEvento(db, { conversacionId: conv.id, tipo: "tool_call", tool: tc.tool, ok: tc.ok, latenciaMs: tc.latenciaMs, metadata: { input: tc.input, resultado: tc.resultado } });
+      await repo.registrarEvento(db, { conversacionId: conv.id, tipo: "tool_call", tool: tc.tool, ok: tc.ok, latenciaMs: tc.latenciaMs, metadata: { input: tc.input, resultado: tc.resultado, error: tc.error } });
     }
     await repo.registrarEvento(db, { conversacionId: conv.id, tipo: "uso_llm", metadata: r.usage });
     texto = r.texto || MENSAJES.handoff;

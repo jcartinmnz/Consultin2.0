@@ -10,7 +10,7 @@ Cliente: Laboratorio Óptico Topex · Proveedor: Expertia · Entrega: viernes 4 
 - **DB**: Neon Postgres + Drizzle ORM (`apps/api/src/db/schema.ts`)
 - **Modelo**: Anthropic API con tool calling (`apps/api/src/agent`)
 - **WhatsApp**: Zernio (WhatsApp Cloud API de Meta) (`apps/api/src/channels/zernio.ts`)
-- **LensWare**: MySQL on-prem en Topex → Cloudflare Tunnel + Hyperdrive (`apps/api/src/sources/orders/lensware.ts`)
+- **LensWare**: API Bridge de Topex `https://api-cr.topex-labs.net` (FastAPI, `X-API-Key` de solo lectura) (`apps/api/src/sources/orders/lensware.ts`). Topex solo acepta tráfico desde América: el Worker usa `[placement] hostname` para correr junto al API.
 - **Forja**: puede consumir las herramientas por HTTP en `/tools/*` (ver "Forja" abajo)
 
 ## Principio de arquitectura: adaptadores
@@ -19,7 +19,7 @@ El agente, las rutas y el CRM SOLO dependen de interfaces. Cada dato externo tie
 | Dato | Interfaz | Mock (default) | Real | Variable |
 |---|---|---|---|---|
 | Precios | `PriceSource` | `prices/mock.ts` (JSON) | `prices/neon.ts` (tabla `productos`) | `PRICES_SOURCE` |
-| Órdenes | `OrderSource` | `orders/mock.ts` (JSON) | `orders/lensware.ts` (vista MySQL) | `ORDERS_SOURCE` |
+| Órdenes | `OrderSource` | `orders/mock.ts` (JSON) | `orders/lensware.ts` (API Bridge, **activo**) | `ORDERS_SOURCE` |
 | Canal | `ChannelAdapter` | `channels/dev.ts` (curl) | `channels/zernio.ts` | `CHANNEL` (+ tabla `conexiones`) |
 
 Para conectar un dato real: implementar la interfaz, registrarla en `sources/index.ts` o `channels/index.ts`, cambiar la variable en `wrangler.toml`. **No tocar el agente.**
@@ -49,8 +49,9 @@ Para conectar un dato real: implementar la interfaz, registrarla en `sources/ind
 - Precios, estados y fechas **solo** salen de herramientas. El prompt lo exige y el código nunca deja que el modelo los genere. La lista de precios vive en la tabla `productos` y se consulta con `buscar_precio`; nunca se inyecta en el prompt.
 - Una óptica **solo** ve sus órdenes: `estado_orden` compara `codigoCliente` contra la óptica identificada por teléfono; si la óptica no tiene `codigoLensware`, no devuelve órdenes. La identidad nunca viene del modelo, del texto ni del nombre de perfil (un usuario de Instagram puede llamarse como una óptica).
 - Las reglas de seguridad del prompt viven en el código (`REGLAS_FIJAS`), no en el prompt editable.
-- Nunca exponer recetas, nombres de pacientes ni datos clínicos (Ley 8968). La vista de LensWare no debe incluirlos.
-- Acceso a LensWare **solo lectura** (usuario MySQL con `SELECT` sobre una vista).
+- Nunca exponer recetas, nombres de pacientes ni datos clínicos (Ley 8968). El API de LensWare SÍ los devuelve (esfera, cilindro, eje, DP, apellido y ciudad del paciente): `aEstado` en `orders/lensware.ts` es la única salida y copia solo campos de producción. Cualquier campo nuevo pasa por ahí y por `test/lensware.test.ts`.
+- Acceso a LensWare **solo lectura** (usuario de integración `consultin`, permisos `orders:read`, `catalog:read`, `customers:read`). La llave (`LENSWARE_API_KEY`, secret) **no está atada a un cliente: ve todas las ópticas**. Por eso toda consulta va con `custnumb` y el resultado se vuelve a comparar (en el adaptador y en `estado_orden`).
+- El WAF de Topex rechaza requests sin `User-Agent` (fetch en Workers no manda uno).
 - Todo endpoint que acepte un teléfono como identidad debe estar autenticado: el webhook de Zernio exige firma HMAC (`ZERNIO_WEBHOOK_SECRET` obligatorio) y `/dev/*`, `/crm/*`, `/metrics/*` y `/tools/*` exigen clave. Comparar secretos solo con `lib/seguridad.ts`.
 - Cualquier escalamiento crea un caso en `casos` y pone la conversación en `humano`. Al resolver el caso vuelve a `bot`. Máximo un caso abierto por conversación (índice único parcial `casos_conv_abierto_uq`).
 
@@ -72,16 +73,16 @@ curl -X POST localhost:8787/dev/chat -H 'content-type: application/json' \
   -H "authorization: Bearer $ADMIN_API_KEY" \
   -d '{"telefono":"50688880001","texto":"cuánto sale un progresivo 1.67 con AR?"}'
 ```
-Teléfonos demo: `50688880001` (OPT001, órdenes 48213/48214/48190) y `50688880002` (OPT002, 48220 en HOLD y 48105 atrasada).
+Teléfonos demo: `50688880001` (OPT001) y `50688880002` (OPT002). Sus órdenes de demo (48213, 48105…) solo existen con `ORDERS_SOURCE = "mock"`; en producción se lee LensWare real.
 
 ## Pendientes que dependen de Topex / proveedores (marcados con TODO en el código)
-- [ ] `sources/orders/estados.ts`: tabla real de códigos de estado de LensWare.
-- [ ] `sources/orders/lensware.ts`: el lab crea la vista `v_consultin_ordenes` con las columnas documentadas en el archivo.
+- [x] LensWare conectado por el API Bridge de Topex (11 dic 2026). Estados reales en `estados.ts` (`etapaLensWare`): Status de la orden + estación de producción; RecStat ERR no se muestra (igual que el portal de Topex); esperas de aro/respuesta y reprocesos escalan.
 - [x] Lista de precios real cargada en Neon (514 productos, `PRICES_SOURCE = "neon"`). Se actualiza con `scripts/import-precios.ts <csv> --reemplazar`. **El repo es público: el CSV con precios nunca se sube** (`.gitignore`); lo guarda Expertia.
 - [x] `channels/zernio.ts`: formato confirmado contra la OpenAPI de Zernio (firma, `message.received`, respuesta).
 - [x] WhatsApp de Topex +506 4600 9765 conectado en Zernio (cuenta `6b04a0263fd0353f177b0829`) y dado de alta en `conexiones` en modo `precios` (no registrados cotizan; órdenes solo ópticas). El webhook de Zernio recibe todas las cuentas; Consultin filtra por `conexiones`.
 - [x] Base de ópticas de Topex importada: 382 ópticas (por ruta, con SAP/MAC/razón social) y 378 números autorizados (`scripts/import-opticas.ts <csv>`; el CSV trae datos personales y **no se sube**).
-- [ ] Confirmar con Topex qué código usa LensWare por óptica (¿SAP, MAC u otro?) y cargarlo en `opticas.codigo_lensware`. Sin código, `estado_orden` no da órdenes y ofrece escalar.
+- [x] Código de LensWare = código SAP (`custnumb`). 351 ópticas vinculadas con `scripts/vincular-lensware.ts` (solo si el nombre en LensWare se parece; el resto con `--incluir` tras revisarlo).
+- [ ] Revisar con Topex las 31 ópticas sin vincular (nombre distinto en LensWare, código compartido entre sucursales —`codigo_lensware` es único— o sin SAP). Sin código, `estado_orden` no da órdenes y ofrece escalar.
 - [ ] Revisar con Topex los 14 números compartidos entre sucursales (quedaron en la primera) y las 90 ópticas sin WhatsApp.
 - [ ] Definir si el loop del agente corre aquí (default) o en Forja.
 

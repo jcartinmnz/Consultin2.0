@@ -54,11 +54,15 @@ export interface EstadoOrden {
   fechaIngreso: string | null;   // ISO
   fechaEstimada: string | null;  // ISO
   referencia: string | null;     // referencia de la óptica, NUNCA nombre de paciente
+  /** La fuente ya sabe si la orden salió del laboratorio / requiere a una persona (LensWare real). */
+  final?: boolean;
+  alerta?: boolean;
 }
 
 export interface OrderSource {
   readonly nombre: string;
-  obtener(numeroOrden: string): Promise<EstadoOrden | null>;
+  /** `codigoCliente`: la fuente real filtra por cliente desde la consulta (el agente igual vuelve a comparar). */
+  obtener(numeroOrden: string, codigoCliente?: string): Promise<EstadoOrden | null>;
   /** Últimas órdenes de un cliente (para "¿cómo van mis órdenes?") */
   recientes(codigoCliente: string, limite?: number): Promise<EstadoOrden[]>;
 }

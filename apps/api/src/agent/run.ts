@@ -8,7 +8,7 @@ export interface LlmClient {
 
 export interface Turno { rol: "cliente" | "bot" | "agente"; contenido: string }
 
-export interface ToolCallLog { tool: string; ok: boolean; latenciaMs: number; input: unknown; resultado?: unknown }
+export interface ToolCallLog { tool: string; ok: boolean; latenciaMs: number; input: unknown; resultado?: unknown; /** Falla técnica (para diagnóstico en eventos; nunca va al modelo) */ error?: string }
 
 /** Resumen corto de lo que devolvió una herramienta, para el perfil del cliente (qué se le cotizó). */
 export function resumirResultado(tool: string, data: any): unknown {
@@ -80,7 +80,7 @@ export async function correrAgente(opts: {
         toolCalls.push({ tool: b.name, ok: r.ok, latenciaMs: Date.now() - t0, input: b.input, resultado: r.ok ? resumirResultado(b.name, r.data) : undefined });
         resultados.push({ type: "tool_result", tool_use_id: b.id, content: JSON.stringify(r.data), is_error: !r.ok });
       } catch (err) {
-        toolCalls.push({ tool: b.name, ok: false, latenciaMs: Date.now() - t0, input: b.input });
+        toolCalls.push({ tool: b.name, ok: false, latenciaMs: Date.now() - t0, input: b.input, error: String(err).slice(0, 300) });
         resultados.push({
           type: "tool_result", tool_use_id: b.id, is_error: true,
           content: JSON.stringify({ error: "La consulta falló. No inventes el dato: ofrecé escalar a una persona." }),
